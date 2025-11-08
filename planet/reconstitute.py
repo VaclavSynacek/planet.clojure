@@ -184,8 +184,30 @@ def content(xentry, name, detail, bozo):
                             data = xdoc.createTextNode(
                                 illegal_xml_chars.sub(invalidate, data.data))
                     else:
-                        data = div
-                        xcontent.setAttribute('type', 'xhtml')
+                        # Serialize to HTML to avoid XML quote escaping
+                        # When div is stored as DOM and later serialized with toxml(),
+                        # quotes become &quot; which displays incorrectly
+                        from html5lib import treewalkers, serializer as html5_serializer
+                        walker = treewalkers.getTreeWalker('dom')
+                        s = html5_serializer.HTMLSerializer(
+                            quote_attr_values=True,
+                            omit_optional_tags=False,
+                            minimize_boolean_attributes=False,
+                            inject_meta_charset=False
+                        )
+
+                        # Serialize div's children (innerHTML, not outerHTML)
+                        inner_html_parts = []
+                        for child in div.childNodes:
+                            inner_html_parts.append(s.render(walker(child)))
+                        inner_html = ''.join(inner_html_parts)
+
+                        # Store as text node to avoid XML serialization
+                        if isinstance(inner_html, unicode):
+                            data = xdoc.createTextNode(inner_html)
+                        else:
+                            data = xdoc.createTextNode(inner_html.decode('utf-8'))
+                        xcontent.setAttribute('type', 'html')
                     break
                 except:
                     # in extremely nested cases, the Python runtime decides
